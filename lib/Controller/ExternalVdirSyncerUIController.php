@@ -51,6 +51,7 @@ class ExternalVdirSyncerUIController extends OCSController {
      * @throws Exception
      * @NoCSRFRequired
      */
+    #[\OCP\AppFramework\Http\Attribute\NoCSRFRequired]
     public function index(): Response {
         return new JSONResponse(
             $this->vdirsyncerUiConfigRepository->findAll()

@@ -22,8 +22,6 @@ declare(strict_types=1);
 
 namespace OCA\VdirSyncerUI\Controller;
 
-use doganoo\DI\HTTP\IStatus;
-use doganoo\DI\HTTP\URL\IURLService;
 use Exception;
 use OCA\VdirSyncerUI\AppInfo\Application;
 use OCA\VdirSyncerUI\Db\Config\VdirSyncerUIConfig;
@@ -35,6 +33,7 @@ use OCA\VdirSyncerUI\Exception\CouldNotHandleFileException;
 use OCA\VdirSyncerUI\Service\SyncerDataService;
 use OCA\VdirSyncerUI\Service\SyncerService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\IRequest;
@@ -46,7 +45,6 @@ class VdirSyncerUIController extends Controller {
     private VdirSyncerUIConfigPairRepository $vdirsyncerUiConfigPairRepository;
     private string                           $userId;
     private SyncerService                    $syncerService;
-    private IURLService                      $urlService;
     private SyncerDataService                $syncerDataService;
     private LoggerInterface                  $logger;
 
@@ -56,7 +54,6 @@ class VdirSyncerUIController extends Controller {
         VdirSyncerUIConfigRepository     $vdirsyncerUiConfigPair,
         VdirSyncerUIConfigPairRepository $vdirsyncerUiConfigPairRepository,
         SyncerService                    $syncerService,
-        IURLService                      $urlService,
         SyncerDataService                $syncerDataService,
         LoggerInterface                  $logger,
                                          $userId
@@ -66,7 +63,6 @@ class VdirSyncerUIController extends Controller {
         $this->vdirsyncerUiConfigRepository     = $vdirsyncerUiConfigPair;
         $this->vdirsyncerUiConfigPairRepository = $vdirsyncerUiConfigPairRepository;
         $this->syncerService                    = $syncerService;
-        $this->urlService                       = $urlService;
         $this->userId                           = $userId;
         $this->syncerDataService                = $syncerDataService;
         $this->logger                           = $logger;
@@ -87,6 +83,9 @@ class VdirSyncerUIController extends Controller {
      * @BruteForceProtection(action=sudo)
      * @throws \OCP\DB\Exception
      */
+    #[\OCP\AppFramework\Http\Attribute\NoAdminRequired]
+    #[\OCP\AppFramework\Http\Attribute\UseSession]
+    #[\OCP\AppFramework\Http\Attribute\BruteForceProtection(action: 'sudo')]
     public function add(
         string $vdirsyncerUIStorage,
         string $vdirsyncerUICollection,
@@ -95,24 +94,48 @@ class VdirSyncerUIController extends Controller {
         string $vdirsyncerUIFingerprint
     ): Response {
 
-        if (false === $this->urlService->isUrl($vdirsyncerUIStorage)) {
+        if (false === $this->syncerService->isValidUrl($vdirsyncerUIStorage)) {
             $this->logger->warning('invalid storage ' . $vdirsyncerUIStorage);
             return new JSONResponse(
                 [
                     'message' => 'Invalid storage'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
         }
 
+        if (
+            false === $this->syncerService->isValidConfigValue($vdirsyncerUIStorage)
+            || false !== strpbrk($vdirsyncerUIStorage, "\"\\ \t")
+        ) {
+            $this->logger->warning('invalid storage characters');
+            return new JSONResponse(['message' => 'Invalid storage'], Http::STATUS_BAD_REQUEST);
+        }
+
         if (false === $this->syncerService->isValidCollection($vdirsyncerUICollection)) {
-            $this->logger->warning('invalid collection ' . $vdirsyncerUICollection);
+            $this->logger->warning('invalid collection name submitted');
             return new JSONResponse(
                 [
                     'message' => 'Invalid collection name'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
+        }
+
+        if (
+            false === $this->syncerService->isValidConfigValue($vdirsyncerUIUsername)
+            || false === $this->syncerService->isValidConfigValue($vdirsyncerUIPassword)
+        ) {
+            $this->logger->warning('invalid username or password characters');
+            return new JSONResponse(['message' => 'Invalid username or password'], Http::STATUS_BAD_REQUEST);
+        }
+
+        if (
+            "" !== trim($vdirsyncerUIFingerprint)
+            && false === $this->syncerService->isValidFingerprint(trim($vdirsyncerUIFingerprint))
+        ) {
+            $this->logger->warning('invalid fingerprint');
+            return new JSONResponse(['message' => 'Invalid fingerprint'], Http::STATUS_BAD_REQUEST);
         }
 
         if (true === $this->vdirsyncerUiConfigRepository->isDuplicatedForUser(
@@ -127,7 +150,7 @@ class VdirSyncerUIController extends Controller {
                 [
                     'message' => 'collection already exists'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
         }
 
@@ -159,7 +182,15 @@ class VdirSyncerUIController extends Controller {
      * @NoAdminRequired
      * @throws \OCP\DB\Exception
      */
+    #[\OCP\AppFramework\Http\Attribute\NoAdminRequired]
     public function pair(string $configId, string $referenceConfigId): Response {
+        if (
+            false === $this->isOwner((int) $configId)
+            || false === $this->isOwner((int) $referenceConfigId)
+        ) {
+            return new JSONResponse(['message' => 'No Data found'], Http::STATUS_NOT_FOUND);
+        }
+
         $vDirSyncerUIConfig = new VdirSyncerUIConfigPair();
         $vDirSyncerUIConfig->setConfigId((int) $configId);
         $vDirSyncerUIConfig->setReferenceConfigId((int) $referenceConfigId);
@@ -179,7 +210,7 @@ class VdirSyncerUIController extends Controller {
                 [
                     'message' => 'Resources already paired'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
         }
 
@@ -207,7 +238,7 @@ class VdirSyncerUIController extends Controller {
             [
                 'message' => 'Could not insert data'
             ],
-            IStatus::BAD_REQUEST
+            Http::STATUS_BAD_REQUEST
         );
     }
 
@@ -216,7 +247,12 @@ class VdirSyncerUIController extends Controller {
      * @return Response
      * @NoAdminRequired
      */
+    #[\OCP\AppFramework\Http\Attribute\NoAdminRequired]
     public function delete(string $id): Response {
+
+        if (false === $this->isOwner((int) $id)) {
+            return new JSONResponse(['message' => 'No Data found'], Http::STATUS_NOT_FOUND);
+        }
 
         try {
             $entity = $this->vdirsyncerUiConfigRepository->findById((int) $id);
@@ -227,7 +263,7 @@ class VdirSyncerUIController extends Controller {
                 [
                     'message' => 'No Data found'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
         }
 
@@ -244,11 +280,19 @@ class VdirSyncerUIController extends Controller {
      * @return Response
      * @NoAdminRequired
      */
+    #[\OCP\AppFramework\Http\Attribute\NoAdminRequired]
     public function deletePair(string $id): Response {
-        // TODO validate
         try {
             $entity = $this->vdirsyncerUiConfigPairRepository->findById((int) $id);
-            $entity = $this->vdirsyncerUiConfigPairRepository->delete($entity);
+
+            if (
+                false === $this->isOwner((int) $entity->getConfigId())
+                || false === $this->isOwner((int) $entity->getReferenceConfigId())
+            ) {
+                return new JSONResponse(['message' => 'No Data found'], Http::STATUS_NOT_FOUND);
+            }
+
+            $entity =$this->vdirsyncerUiConfigPairRepository->delete($entity);
 
             $pairName = $this->syncerService->generatePairName(
                 $this->vdirsyncerUiConfigRepository->findById($entity->getConfigId()),
@@ -266,7 +310,7 @@ class VdirSyncerUIController extends Controller {
                 [
                     'message' => 'No Data found'
                 ],
-                IStatus::BAD_REQUEST
+                Http::STATUS_BAD_REQUEST
             );
         }
 
@@ -276,6 +320,18 @@ class VdirSyncerUIController extends Controller {
                 'data'   => $entity,
             ]
         );
+    }
+
+    /**
+     * true if the config exists and belongs to the current user
+     */
+    private function isOwner(int $configId): bool {
+        try {
+            $config = $this->vdirsyncerUiConfigRepository->findById($configId);
+        } catch (Exception $exception) {
+            return false;
+        }
+        return $config instanceof VdirSyncerUIConfig && $config->getUserId() === $this->userId;
     }
 
 }

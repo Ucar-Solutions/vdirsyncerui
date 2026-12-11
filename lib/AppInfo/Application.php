@@ -22,8 +22,6 @@ declare(strict_types=1);
 
 namespace OCA\VdirSyncerUI\AppInfo;
 
-use doganoo\DI\HTTP\URL\IURLService;
-use doganoo\DIP\HTTP\URL\URLService;
 use Exception;
 use OCA\VdirSyncerUI\IApplication;
 use OCP\AppFramework\App;
@@ -45,19 +43,7 @@ class Application extends App implements IBootstrap {
     }
 
     public function register(IRegistrationContext $context): void {
-        $context->registerService(
-            URLService::class,
-            function () {
-                return new URLService();
-            }
-        );
-        $context->registerServiceAlias(IURLService::class, URLService::class);
-        $this->loadAppDependencies();
         $this->createAppDataDir();
-    }
-
-    private function loadAppDependencies(): void {
-        require_once __DIR__ . '/../../vendor/autoload.php';
     }
 
     private function createAppDataDir(): void {

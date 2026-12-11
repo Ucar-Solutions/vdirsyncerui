@@ -39,13 +39,13 @@ class SyncerCommand extends Command {
         $this->syncerService = $syncerService;
     }
 
-    protected function configure() {
+    protected function configure(): void {
         $this
             ->setName('vdirsyncerui:sync')
             ->setDescription('sync your calendars using vdirsyncer');
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output) {
+    protected function execute(InputInterface $input, OutputInterface $output): int {
         $this->syncerService->sync();
         return 0;
     }

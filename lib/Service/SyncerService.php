@@ -29,7 +29,6 @@ use OCA\VdirSyncerUI\Db\Config\VdirSyncerUIConfigRepository;
 use OCA\VdirSyncerUI\Db\Pair\VdirSyncerUIConfigPair;
 use OCA\VdirSyncerUI\Exception\CouldNotFindEntityException;
 use Psr\Log\LoggerInterface;
-use Ramsey\Uuid\Uuid;
 
 class SyncerService {
 
@@ -97,37 +96,37 @@ password = "${referencePassword}"
         $statusDir               = Application::$STATUS_DIR;
         $collectionNamePrincipal = "{$config->getCollection()}{$reference->getCollection()}";
         $collectionNameReference = "{$reference->getCollection()}{$config->getCollection()}";
-        $principalName           = Uuid::uuid1()->getHex()->toString();
-        $referenceName           = Uuid::uuid1()->getHex()->toString();
+        $principalName           = bin2hex(random_bytes(16));
+        $referenceName           = bin2hex(random_bytes(16));
 
         $content = str_replace('${pairName}', $pairName, $content);
         $content = str_replace('${statusDir}', $statusDir, $content);
         $content = str_replace('${principalName}', $principalName, $content);
         $content = str_replace('${referenceName}', $referenceName, $content);
-        $content = str_replace('${collectionNamePrincipal}', $collectionNamePrincipal, $content);
-        $content = str_replace('${collectionNameReference}', $collectionNameReference, $content);
-        $content = str_replace('${collectionPrincipal}', $config->getCollection(), $content);
-        $content = str_replace('${collectionReference}', $reference->getCollection(), $content);
+        $content = str_replace('${collectionNamePrincipal}', $this->toml((string) $collectionNamePrincipal), $content);
+        $content = str_replace('${collectionNameReference}', $this->toml((string) $collectionNameReference), $content);
+        $content = str_replace('${collectionPrincipal}', $this->toml((string) $config->getCollection()), $content);
+        $content = str_replace('${collectionReference}', $this->toml((string) $reference->getCollection()), $content);
 
-        $content = str_replace('${principalURL}', $config->getStorage(), $content);
-        $content = str_replace('${principalUser}', $config->getUsername(), $content);
-        $content = str_replace('${principalPassword}', $config->getPassword(), $content);
-        $content = str_replace('${referenceURL}', $reference->getStorage(), $content);
-        $content = str_replace('${referenceUser}', $reference->getUsername(), $content);
-        $content = str_replace('${referencePassword}', $reference->getPassword(), $content);
+        $content = str_replace('${principalURL}', $this->toml((string) $config->getStorage()), $content);
+        $content = str_replace('${principalUser}', $this->toml((string) $config->getUsername()), $content);
+        $content = str_replace('${principalPassword}', $this->toml((string) $config->getPassword()), $content);
+        $content = str_replace('${referenceURL}', $this->toml((string) $reference->getStorage()), $content);
+        $content = str_replace('${referenceUser}', $this->toml((string) $reference->getUsername()), $content);
+        $content = str_replace('${referencePassword}', $this->toml((string) $reference->getPassword()), $content);
 
         if (null !== $config->getFingerprint()) {
             $content = str_replace('# verify = ${verifyPrincipal}', 'verify = ${verifyPrincipal}', $content);
             $content = str_replace('# verify_fingerprint = "${verifyFingerprintPrincipal}"', 'verify_fingerprint = "${verifyFingerprintPrincipal}"', $content);
             $content = str_replace('${verifyPrincipal}', $config->getFingerprint() === null ? 'true' : 'false', $content);
-            $content = str_replace('${verifyFingerprintPrincipal}', $config->getFingerprint(), $content);
+            $content = str_replace('${verifyFingerprintPrincipal}', $this->toml((string) $config->getFingerprint()), $content);
         }
 
         if (null !== $reference->getFingerprint()) {
             $content = str_replace('# verify = ${verifyReference}', 'verify = ${verifyReference}', $content);
             $content = str_replace('# verify_fingerprint = "${verifyFingerprintReference}"', 'verify_fingerprint = "${verifyFingerprintReference}"', $content);
             $content = str_replace('${verifyReference}', $reference->getFingerprint() === null ? 'true' : 'false', $content);
-            $content = str_replace('${verifyFingerprintReference}', $reference->getFingerprint(), $content);
+            $content = str_replace('${verifyFingerprintReference}', $this->toml((string) $reference->getFingerprint()), $content);
         }
 
         return [
@@ -152,14 +151,18 @@ password = "${referencePassword}"
                 $configPath              = Application::$DATA_DIR . '/' . $pairName;
 
                 $this->logger->debug('configPath: ' . $configPath);
-                $level      = SyncerService::LOG_LEVEL;
-                $sync       = "vdirsyncer -v $level --config $configPath sync --force-delete $pairName/$collectionNamePrincipal<<-EOF
-y
-y
-EOF";
-                $output     = [];
-                $resultCode = -1;
-                exec($sync, $output, $resultCode);
+                if (false === $this->isSafeToExecute($pairName, $collectionNamePrincipal)) {
+                    $this->logger->warning('skipping sync for pair with invalid name or collection: ' . $pairName);
+                    continue;
+                }
+
+                [$output, $resultCode] = $this->run(
+                    [
+                        'vdirsyncer', '-v', SyncerService::LOG_LEVEL,
+                        '--config', $configPath,
+                        'sync', '--force-delete', $pairName . '/' . $collectionNamePrincipal
+                    ]
+                );
 
                 $this->logger->debug('result sync: ' . json_encode($output, JSON_PRETTY_PRINT));
                 $this->logger->debug('result code sync: ' . $resultCode);
@@ -184,14 +187,18 @@ EOF";
                 $configPath = Application::$DATA_DIR . '/' . $pairName;
 
                 $this->logger->debug('configPath: ' . $configPath);
-                $level      = SyncerService::LOG_LEVEL;
-                $discover   = "vdirsyncer -v $level --config $configPath discover $pairName<<-EOF
-y
-y
-EOF";
-                $output     = [];
-                $resultCode = -1;
-                exec($discover, $output, $resultCode);
+                if (false === $this->isSafeToExecute($pairName, $result['collectionnamePrincipal'])) {
+                    $this->logger->warning('skipping discover for pair with invalid name or collection: ' . $pairName);
+                    continue;
+                }
+
+                [$output, $resultCode] = $this->run(
+                    [
+                        'vdirsyncer', '-v', SyncerService::LOG_LEVEL,
+                        '--config', $configPath,
+                        'discover', $pairName
+                    ]
+                );
 
                 $this->logger->debug('result discover: ' . json_encode($output, JSON_PRETTY_PRINT));
                 $this->logger->debug('result code discover: ' . $resultCode);
@@ -203,8 +210,71 @@ EOF";
 
     }
 
+    /**
+     * collection names end up in a config file and in a command line, so only
+     * a conservative set of characters is allowed (no quotes, backslashes,
+     * shell metacharacters or control characters).
+     */
     public function isValidCollection(string $collection): bool {
-        return strlen(trim($collection)) > 0;
+        return 1 === preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,99}$/u', $collection);
+    }
+
+    /**
+     * values written into the generated TOML config must not contain
+     * control characters (newlines would allow key injection).
+     */
+    public function isValidConfigValue(string $value): bool {
+        return 0 === preg_match('/[\x00-\x1F\x7F]/', $value);
+    }
+
+    public function isValidUrl(string $url): bool {
+        if (false === filter_var($url, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+        $scheme = parse_url($url, PHP_URL_SCHEME);
+        return is_string($scheme) && in_array(strtolower($scheme), ['http', 'https'], true);
+    }
+
+    public function isValidFingerprint(string $fingerprint): bool {
+        return 1 === preg_match('/^[A-Fa-f0-9:]+$/', $fingerprint);
+    }
+
+    private function isSafeToExecute(string $pairName, string $collection): bool {
+        return 1 === preg_match('/^[a-f0-9]{64}$/', $pairName)
+            && 1 === preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,199}$/u', $collection);
+    }
+
+    /**
+     * runs a command without a shell; stdin answers vdirsyncer's prompts.
+     *
+     * @param string[] $command
+     * @return array{0: string[], 1: int}
+     */
+    private function run(array $command): array {
+        $process = proc_open(
+            $command,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+
+        if (false === is_resource($process)) {
+            $this->logger->error('could not start vdirsyncer');
+            return [[], -1];
+        }
+
+        fwrite($pipes[0], "y\ny\n");
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($process);
+
+        return [explode("\n", trim((string) $stdout . "\n" . (string) $stderr)), $code];
+    }
+
+    private function toml(string $value): string {
+        return str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
     }
 
 }

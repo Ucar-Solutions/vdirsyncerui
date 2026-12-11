@@ -15,7 +15,7 @@
     "phpcompatibility/php-compatibility": "^9.3"
   },
   "require": {
-    "doganoo/di-services": "^0.0.43"
+    "php": ">=7.4"
   },
   "scripts": {
     "add-php-compatibility": "\"vendor/bin/phpcs\" --config-set installed_paths vendor/phpcompatibility/php-compatibility",
