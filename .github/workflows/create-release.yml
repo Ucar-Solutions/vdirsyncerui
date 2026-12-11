@@ -1,93 +1,97 @@
-#on:
-#  push:
-#    tags:
-#      - '*.*.*'
-#
-#name: Create Release
-#
-## Permission can be added at job level or workflow level
-#permissions:
-#  contents: write   # This is required to create/push the new git tag
-#
-#jobs:
-#  build:
-#    name: Create Release
-#    runs-on: ubuntu-20.04
-#    outputs:
-#      download_url: ${{ steps.set_download_url.outputs.download_url }}
-#    steps:
-#      - name: Checkout code
-#        uses: actions/checkout@v2
-#
-#      - name: Set tag as environment variable
-#        run: echo "CURRENT_TAG=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-#
-#      - name: Cache Composer dependencies
-#        uses: actions/cache@v2
-#        with:
-#          path: /tmp/composer-cache
-#          key: ${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
-#
-#      - name: Composer Install
-#        uses: php-actions/composer@v5
-#        with:
-#          dev: no
-#          args: --profile --ignore-platform-reqs
-#          php_extensions: intl
-#          php_version: 8.2.12
-#
-#      - name: Clean Up
-#        run: |
-#          sudo rm -rf .github/ .git/ build/ data/ tests/
-#          sudo rm -f .editorconfig .gitignore .travis.yml composer.json composer.lock Makefile phpunit.integration.xml phpunit.xml
-#
-#      - name: Create Package
-#        run: |
-#          cd ../ && sudo tar  --exclude='output.log' -czf vdirsyncerui-${{ env.CURRENT_TAG }}.tar.gz vdirsyncerui
-#
-#      - name: Create Release
-#        id: create_release
-#        uses: actions/create-release@v1
-#        env:
-#          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # This token is provided by Actions, you do not need to create your own token
-#        with:
-#          tag_name: ${{ env.CURRENT_TAG }}
-#          release_name: ${{ env.CURRENT_TAG }}
-#          draft: false
-#          prerelease: false
-#
-#      - name: Upload Release Asset
-#        id: upload-release-asset
-#        uses: actions/upload-release-asset@v1
-#        env:
-#          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-#        with:
-#          upload_url: ${{ steps.create_release.outputs.upload_url }}
-#          asset_path: ../vdirsyncerui-${{ env.CURRENT_TAG }}.tar.gz
-#          asset_name: vdirsyncerui-${{ env.CURRENT_TAG }}.tar.gz
-#          asset_content_type: application/tar
-#
-#      - name: Set Download URL
-#        id: set_download_url
-#        run: |
-#          echo "::set-output name=download_url::https://github.com/${{ github.repository }}/releases/download/${{ env.CURRENT_TAG }}/vdirsyncerui-${{ env.CURRENT_TAG }}.tar.gz"
-#
-#  deploy:
-#    needs: build
-#    runs-on: ubuntu-latest
-#    environment:
-#      name: Nextcloud App Store
-#    steps:
-#      - name: show variable
-#        run: |
-#          echo ${{ needs.build.outputs.download_url }}
-#
-#      - name: Nextcloud push app to appstore
-#        uses: R0Wi/nextcloud-appstore-push-action@v1.0.3
-#        with:
-#          app_name: vdirsyncerui
-#          appstore_token: ${{ secrets.APPSTORE_TOKEN }}
-#          download_url: ${{ needs.build.outputs.download_url }}
-#          app_private_key: ${{ secrets.APP_PRIVATE_KEY }}
-#          nightly: false
-#
+name: Release
+
+# Runs when a version tag such as v0.0.19 is pushed.
+#   1. build:   builds the app store archive (no secrets available)
+#   2. release: signs it, creates the GitHub release and (optionally)
+#               publishes it to the Nextcloud app store.
+#               Uses the "Nextcloud App Store" environment, which holds the
+#               secrets APP_PRIVATE_KEY and APPSTORE_TOKEN. Add required
+#               reviewers to that environment to gate every release.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (directory must be named like the app id)
+        uses: actions/checkout@v4
+        with:
+          path: vdirsyncerui
+
+      - name: Check tag matches info.xml version
+        working-directory: vdirsyncerui
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' appinfo/info.xml | head -n1)"
+          echo "tag=$tag info.xml=$version"
+          test "$tag" = "$version"
+
+      - name: Build archive
+        working-directory: vdirsyncerui
+        run: make appstore
+
+      - name: Show archive contents
+        working-directory: vdirsyncerui
+        run: tar tzf build/artifacts/appstore/vdirsyncerui.tar.gz
+
+      - name: Refuse unexpected content
+        working-directory: vdirsyncerui
+        run: |
+          ! tar tzf build/artifacts/appstore/vdirsyncerui.tar.gz | grep -E '(^|/)(vendor|tests|\.git|\.idea|build)(/|$)'
+          ! tar tzf build/artifacts/appstore/vdirsyncerui.tar.gz | grep -E '^\.\./|^/'
+          tar tzf build/artifacts/appstore/vdirsyncerui.tar.gz | grep -qx 'vdirsyncerui/appinfo/info.xml'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive
+          path: vdirsyncerui/build/artifacts/appstore/vdirsyncerui.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: Nextcloud App Store
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archive
+
+      - name: Sign archive
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$APP_PRIVATE_KEY" > "$RUNNER_TEMP/app.key"
+          openssl dgst -sha512 -sign "$RUNNER_TEMP/app.key" vdirsyncerui.tar.gz | openssl base64 -A > vdirsyncerui.tar.gz.sig
+          rm -f "$RUNNER_TEMP/app.key"
+          echo "signature written ($(wc -c < vdirsyncerui.tar.gz.sig) bytes)"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" vdirsyncerui.tar.gz vdirsyncerui.tar.gz.sig \
+            --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md"
+
+      - name: Publish to the Nextcloud app store
+        env:
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/vdirsyncerui.tar.gz"
+          sig="$(cat vdirsyncerui.tar.gz.sig)"
+          curl --fail-with-body -sS -X POST "https://apps.nextcloud.com/api/v1/apps/releases" \
+            -H "Authorization: Token ${APPSTORE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"download\":\"${url}\",\"signature\":\"${sig}\",\"nightly\":false}"
