@@ -1,4 +1,4 @@
-/* global OC */
+/* global OC, t, $ */
 
 /**
  * @copyright Copyright (c) 2022 Dogan Ucar <info@ucar-solutions.de>
@@ -30,343 +30,290 @@ function onContentLoad() {
     handleVdirSyncerUIPairButton();
     handleVdirSyncerUIDelete();
     handleVdirSyncerUIPairRemove();
-}
-
-function handleVdirSyncerUIAdd() {
-    const vdirsyncerUiButton = $("#vdirsyncerui-add-button");
-
-    vdirsyncerUiButton.click(
-        () => {
-
-            const vdirsyncerUiAddStorage = $("#vdirsyncerui-add-storage");
-            const vdirsyncerUiAddCollection = $("#vdirsyncerui-add-collection");
-            const vdirsyncerUiAddUsername = $("#vdirsyncerui-add-username");
-            const vdirsyncerUiAddPassword = $("#vdirsyncerui-add-password");
-            const vdirsyncerUiAddFingerprint = $("#vdirsyncerui-add-ssc-fp");
-
-            vdirsyncerUiButton.attr('disabled', 'disabled');
-            vdirsyncerUiButton.after("<span class='password-loading icon icon-loading-small-dark password-state'></span>");
-
-            if (false === isValidHttpUrl(vdirsyncerUiAddStorage.val())) {
-                OC.dialogs.alert(
-                    t('vdirsyncerui', 'The given storage is not a valid url', {}),
-                    t('vdirsyncerui', 'Invalid storage', {}),
-                    () => {
-                        $(".password-loading").remove();
-                        vdirsyncerUiButton.removeAttr('disabled');
-                    },
-                    true
-                );
-                return false;
-            }
-
-            if ("" === vdirsyncerUiAddCollection.val()) {
-                OC.dialogs.alert(
-                    t('vdirsyncerui', 'Collection name can not be empty', {}),
-                    t('vdirsyncerui', 'Invalid collection name', {}),
-                    () => {
-                        $(".password-loading").remove();
-                        vdirsyncerUiButton.removeAttr('disabled');
-                    },
-                    true
-                );
-                return false;
-            }
-
-            if ("" === vdirsyncerUiAddUsername.val()) {
-                OC.dialogs.alert(
-                    t('vdirsyncerui', 'Username can not be empty', {}),
-                    t('vdirsyncerui', 'Invalid Username', {}),
-                    () => {
-                        $(".password-loading").remove();
-                        vdirsyncerUiButton.removeAttr('disabled');
-                    },
-                    true
-                );
-                return false;
-            }
-
-            if ("" === vdirsyncerUiAddPassword.val()) {
-                OC.dialogs.alert(
-                    t('vdirsyncerui', 'Password can not be empty', {}),
-                    t('vdirsyncerui', 'Invalid Password', {}),
-                    () => {
-                        $(".password-loading").remove();
-                        vdirsyncerUiButton.removeAttr('disabled');
-                    },
-                    true
-                );
-                return false;
-            }
-
-            $.post(
-                OC.generateUrl('/apps/vdirsyncerui/personal/add'),
-                {
-                    vdirsyncerUIStorage: vdirsyncerUiAddStorage.val(),
-                    vdirsyncerUICollection: vdirsyncerUiAddCollection.val(),
-                    vdirsyncerUIUsername: vdirsyncerUiAddUsername.val(),
-                    vdirsyncerUIPassword: vdirsyncerUiAddPassword.val(),
-                    vdirsyncerUIFingerprint: vdirsyncerUiAddFingerprint.val()
-                }
-            )
-                .then(
-                    (data) => {
-                        data.status = 'success';
-                        const messageId = '#vdirsyncerui-add-msg';
-                        vdirsyncerUiButton.removeAttr('disabled');
-                        addTableRow(data.data);
-                        addPairOption(data.data);
-                        vdirsyncerUiAddStorage.val('');
-                        vdirsyncerUiAddCollection.val('');
-                        vdirsyncerUiAddUsername.val('');
-                        vdirsyncerUiAddPassword.val('');
-                        vdirsyncerUiAddFingerprint.val('');
-                        $(".password-loading").remove();
-                        OC.msg.finishedSaving(messageId, data);
-                    }
-                )
-                .catch(
-                    (response) => {
-                        genericErrorHandler(response, vdirsyncerUiButton);
-                    }
-                )
-            ;
-            return true;
-
-        });
-}
-
-function handleVdirSyncerUIPairButton() {
-    const vdirsyncerUiPairButton = $("#vdirsyncerui-pair-button");
-
-    vdirsyncerUiPairButton.click(
-        () => {
-            vdirsyncerUiPairButton.attr('disabled', 'disabled');
-
-            const configId = $("#vdirsyncerui-pair-config-id");
-            const referenceId = $("#vdirsyncerui-pair-reference-config-id");
-
-            $.post(OC.generateUrl('/apps/vdirsyncerui/personal/add/pair'),
-                {
-                    configId: configId.val(),
-                    referenceConfigId: referenceId.val()
-                }
-            )
-                .then(
-                    (data) => {
-                        data.status = 'success';
-                        const messageId = '#vdirsyncerui-pair-msg';
-                        vdirsyncerUiPairButton.removeAttr('disabled');
-                        configId.removeAttr("selected");
-                        referenceId.removeAttr("selected");
-                        $(".password-loading").remove();
-                        addPair(data.data);
-                        OC.msg.finishedSaving(messageId, data);
-                    }
-                )
-                .catch(
-                    (response) => {
-                        genericErrorHandler(response, vdirsyncerUiPairButton);
-                    }
-                );
-
-            return true;
-
-        });
-}
-
-function genericErrorHandler(response, button) {
-    console.log(response);
-    $(".password-loading").remove();
-    button.removeAttr('disabled');
-
-    let message = 'Internal Server Error';
-
-    if (response.status === 400) {
-        message = response.responseJSON.message;
-    }
-
-    OC.dialogs.alert(
-        t('vdirsyncerui', message, {}),
-        t('vdirsyncerui', 'Error', {}),
-        () => {
-        },
-        true
-    );
-}
-
-
-function handleVdirSyncerUIDelete() {
-    const vdirsyncerUiAddDelete = $(".vdirsyncerui-add-delete");
-
-    vdirsyncerUiAddDelete.each2(
-        (i, v) => {
-            const el = $(v);
-            const id = el.data("id");
-
-            el.off("click").click(
-                () => {
-
-                    OC.dialogs.confirm(
-                        t('vdirsyncerui', 'The resource and all corresponding pairs are going to delete. This process is not revertable.', {}),
-                        t('vdirsyncerui', 'Remove Resource'),
-                        (result) => {
-                            if (false === result) {
-                                return;
-                            }
-                            if (typeof id === 'undefined') {
-                                // TODO inform
-                                return;
-                            }
-
-
-                            vdirsyncerUiAddDelete.attr('disabled', 'disabled');
-                            $.post(OC.generateUrl('/apps/vdirsyncerui/personal/delete'),
-                                {
-                                    id: id
-                                },
-                            )
-                                .then((data) => {
-                                    data.status = 'success';
-                                    const messageId = '#vdirsyncerui-add-msg';
-                                    vdirsyncerUiAddDelete.removeAttr('disabled');
-                                    $(".password-loading").remove();
-
-                                    OC.msg.finishedSaving(messageId, data);
-                                    el.parent().parent().remove();
-                                    removePairOption(data.data);
-
-                                })
-                                .catch(
-                                    (response) => {
-                                        genericErrorHandler(response, vdirsyncerUiAddDelete);
-                                    }
-                                );
-
-                        },
-                        true
-                    )
-
-                }
-            )
-        }
-    );
-
-}
-
-function handleVdirSyncerUIPairRemove() {
-    const vdirsynceruiPairRemovePair = $(".vdirsyncerui-pair-remove-pair");
-
-    vdirsynceruiPairRemovePair.each2(
-        (i, v) => {
-            const el = $(v);
-            const id = el.data("id");
-
-            el.off("click").click(
-                () => {
-
-                    OC.dialogs.confirm(
-                        t('vdirsyncerui', 'The pair is going to delete. This process is not revertable.', {}),
-                        t('vdirsyncerui', 'Remove Pair'),
-                        (result) => {
-                            if (false === result) {
-                                return;
-                            }
-                            if (typeof id === 'undefined') {
-                                // TODO inform
-                                return;
-                            }
-
-
-                            vdirsynceruiPairRemovePair.attr('disabled', 'disabled');
-                            $.post(OC.generateUrl('/apps/vdirsyncerui/personal/pair/delete'),
-                                {
-                                    id: id
-                                }
-                            ).then((data) => {
-                                data.status = 'success';
-                                const messageId = '#vdirsyncerui-add-msg';
-                                $(".password-loading").remove();
-
-                                OC.msg.finishedSaving(messageId, data);
-                                el
-                                    .parent()
-                                    .parent()
-                                    .remove();
-
-
-                            })
-                                .catch(
-                                    (response) => {
-                                        genericErrorHandler(response, vdirsynceruiPairRemovePair);
-                                    }
-                                );
-
-
-                        },
-                        true
-                    )
-
-                }
-            )
-        }
-    )
-
+    handleVdirSyncerUIShortcuts();
 }
 
 /**
- *
+ * Ctrl/Cmd+Enter submits the form the user is in.
+ */
+function handleVdirSyncerUIShortcuts() {
+    $('#vdirsyncerui-add-form, #vdirsyncerui-pair-form').on('keydown', function (event) {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            if (typeof this.requestSubmit === 'function') {
+                this.requestSubmit();
+            }
+        }
+    });
+}
+
+function handleVdirSyncerUIAdd() {
+    const form = $("#vdirsyncerui-add-form");
+    const vdirsyncerUiButton = $("#vdirsyncerui-add-button");
+
+    form.on('submit', (event) => {
+        event.preventDefault();
+
+        const vdirsyncerUiAddStorage = $("#vdirsyncerui-add-storage");
+        const vdirsyncerUiAddCollection = $("#vdirsyncerui-add-collection");
+        const vdirsyncerUiAddUsername = $("#vdirsyncerui-add-username");
+        const vdirsyncerUiAddPassword = $("#vdirsyncerui-add-password");
+        const vdirsyncerUiAddFingerprint = $("#vdirsyncerui-add-ssc-fp");
+
+        vdsuiClearNotify();
+        vdsuiClearFieldErrors(form);
+
+        const errors = [];
+        if (false === isValidHttpUrl(vdirsyncerUiAddStorage.val())) {
+            errors.push([vdirsyncerUiAddStorage, t('vdirsyncerui', 'The given storage is not a valid url', {})]);
+        }
+        if ("" === vdirsyncerUiAddCollection.val()) {
+            errors.push([vdirsyncerUiAddCollection, t('vdirsyncerui', 'Collection name can not be empty', {})]);
+        }
+        if ("" === vdirsyncerUiAddUsername.val()) {
+            errors.push([vdirsyncerUiAddUsername, t('vdirsyncerui', 'Username can not be empty', {})]);
+        }
+        if ("" === vdirsyncerUiAddPassword.val()) {
+            errors.push([vdirsyncerUiAddPassword, t('vdirsyncerui', 'Password can not be empty', {})]);
+        }
+
+        if (errors.length > 0) {
+            errors.forEach((e) => vdsuiFieldError(e[0], e[1]));
+            errors[0][0].trigger('focus');
+            vdsuiAnnounce(
+                t('vdirsyncerui', 'The form contains errors.') + ' ' + errors.map((e) => e[1]).join('. ')
+            );
+            return;
+        }
+
+        vdsuiBusy(vdirsyncerUiButton, true);
+        vdirsyncerUiButton.after("<span class='password-loading icon icon-loading-small-dark password-state' aria-hidden='true'></span>");
+
+        $.post(
+            OC.generateUrl('/apps/vdirsyncerui/personal/add'),
+            {
+                vdirsyncerUIStorage: vdirsyncerUiAddStorage.val(),
+                vdirsyncerUICollection: vdirsyncerUiAddCollection.val(),
+                vdirsyncerUIUsername: vdirsyncerUiAddUsername.val(),
+                vdirsyncerUIPassword: vdirsyncerUiAddPassword.val(),
+                vdirsyncerUIFingerprint: vdirsyncerUiAddFingerprint.val()
+            }
+        )
+            .then(
+                (data) => {
+                    $(".password-loading").remove();
+                    vdsuiBusy(vdirsyncerUiButton, false);
+                    addTableRow(data.data);
+                    addPairOption(data.data);
+                    vdirsyncerUiAddStorage.val('');
+                    vdirsyncerUiAddCollection.val('');
+                    vdirsyncerUiAddUsername.val('');
+                    vdirsyncerUiAddPassword.val('');
+                    vdirsyncerUiAddFingerprint.val('');
+                    vdsuiNotify('success', t('vdirsyncerui', 'Resource saved'));
+                }
+            )
+            .catch(
+                (response) => {
+                    genericErrorHandler(response, vdirsyncerUiButton);
+                }
+            )
+        ;
+    });
+}
+
+function handleVdirSyncerUIPairButton() {
+    const form = $("#vdirsyncerui-pair-form");
+    const vdirsyncerUiPairButton = $("#vdirsyncerui-pair-button");
+
+    form.on('submit', (event) => {
+        event.preventDefault();
+
+        const configId = $("#vdirsyncerui-pair-config-id");
+        const referenceId = $("#vdirsyncerui-pair-reference-config-id");
+
+        vdsuiClearNotify();
+        vdsuiClearFieldErrors(form);
+
+        const errors = [];
+        if ("" === configId.val()) {
+            errors.push([configId, t('vdirsyncerui', 'Please choose a resource')]);
+        }
+        if ("" === referenceId.val()) {
+            errors.push([referenceId, t('vdirsyncerui', 'Please choose a reference resource')]);
+        }
+        if (errors.length > 0) {
+            errors.forEach((e) => vdsuiFieldError(e[0], e[1]));
+            errors[0][0].trigger('focus');
+            vdsuiAnnounce(
+                t('vdirsyncerui', 'The form contains errors.') + ' ' + errors.map((e) => e[1]).join('. ')
+            );
+            return;
+        }
+
+        vdsuiBusy(vdirsyncerUiPairButton, true);
+
+        $.post(OC.generateUrl('/apps/vdirsyncerui/personal/add/pair'),
+            {
+                configId: configId.val(),
+                referenceConfigId: referenceId.val()
+            }
+        )
+            .then(
+                (data) => {
+                    vdsuiBusy(vdirsyncerUiPairButton, false);
+                    configId.val('');
+                    referenceId.val('');
+                    addPair(data.data);
+                    vdsuiNotify('success', t('vdirsyncerui', 'Pair saved'));
+                }
+            )
+            .catch(
+                (response) => {
+                    genericErrorHandler(response, vdirsyncerUiPairButton);
+                }
+            );
+    });
+}
+
+function genericErrorHandler(response, button) {
+    $(".password-loading").remove();
+    vdsuiBusy(button, false);
+    vdsuiShowRequestError(response);
+}
+
+function handleVdirSyncerUIDelete() {
+    // Delegated, so rows added later work without re-binding.
+    $(document).on('click', '.vdirsyncerui-add-delete', function () {
+        const el = $(this);
+        const id = el.data("id");
+        if (typeof id === 'undefined') {
+            return;
+        }
+
+        vdsuiConfirm(
+            t('vdirsyncerui', 'Remove Resource'),
+            t('vdirsyncerui', 'The resource and all corresponding pairs are going to delete. This process is not revertable.', {}),
+            this,
+            (confirmed) => {
+                if (false === confirmed) {
+                    return;
+                }
+
+                vdsuiClearNotify();
+                vdsuiBusy(el, true);
+                $.post(OC.generateUrl('/apps/vdirsyncerui/personal/delete'), {id: id})
+                    .then((data) => {
+                        el.closest('tr').remove();
+                        removePairOption(data.data);
+                        vdsuiFocusHeading('vdirsyncerui-resources-heading');
+                        vdsuiNotify('success', t('vdirsyncerui', 'Resource {id} deleted', {id: id}));
+                    })
+                    .catch((response) => {
+                        genericErrorHandler(response, el);
+                    });
+            }
+        );
+    });
+}
+
+function handleVdirSyncerUIPairRemove() {
+    $(document).on('click', '.vdirsyncerui-pair-remove-pair', function () {
+        const el = $(this);
+        const id = el.data("id");
+        if (typeof id === 'undefined') {
+            return;
+        }
+
+        vdsuiConfirm(
+            t('vdirsyncerui', 'Remove Pair'),
+            t('vdirsyncerui', 'The pair is going to delete. This process is not revertable.', {}),
+            this,
+            (confirmed) => {
+                if (false === confirmed) {
+                    return;
+                }
+
+                vdsuiClearNotify();
+                vdsuiBusy(el, true);
+                $.post(OC.generateUrl('/apps/vdirsyncerui/personal/pair/delete'), {id: id})
+                    .then(() => {
+                        el.closest('li').remove();
+                        vdsuiFocusHeading('vdirsyncerui-pairs-heading');
+                        vdsuiNotify('success', t('vdirsyncerui', 'Pair deleted'));
+                    })
+                    .catch((response) => {
+                        genericErrorHandler(response, el);
+                    });
+            }
+        );
+    });
+}
+
+/**
+ * @param {string} storage
+ * @returns {string}
+ */
+function vdsuiHostOf(storage) {
+    try {
+        return new URL(storage).host;
+    } catch (_) {
+        return storage;
+    }
+}
+
+/**
  * @param {object} VdirSyncerUIConfig
  */
 function addTableRow(VdirSyncerUIConfig) {
     const pairObject = $("#vdirsyncerui-pair-pairs");
-    const pairs = pairObject.data('pairs');
+    const pairs = $.extend({}, pairObject.data('pairs'));
 
-    pairs[VdirSyncerUIConfig.id] = VdirSyncerUIConfig.storage;
-    const fingerprint = (VdirSyncerUIConfig.fingerprint === null ? '' : VdirSyncerUIConfig.fingerprint);
-
+    pairs[VdirSyncerUIConfig.id] = vdsuiHostOf(VdirSyncerUIConfig.storage);
     pairObject.data('pairs', pairs);
 
-    $("#vdirsyncerui-add-configs-table tr:last")
-        .after(
-            '<tr><td class="vdirsyncerui-add-configs-table-data"><div class="icon-user"></div></td><td class="vdirsyncerui-add-configs-table-data"><span>' + VdirSyncerUIConfig.id + '</span></td><td class="vdirsyncerui-add-configs-table-data fingerprint" title="' + VdirSyncerUIConfig.storage + '"><span>' + VdirSyncerUIConfig.storage + '</span></td><td class="vdirsyncerui-add-configs-table-data"><span>' + VdirSyncerUIConfig.collection + '</span></td><td class="vdirsyncerui-add-configs-table-data"><span>' + VdirSyncerUIConfig.username + '</span></td><td class="vdirsyncerui-add-configs-table-data fingerprint" title="' + fingerprint + '"><span>' + fingerprint + '</span></td><td class="vdirsyncerui-add-configs-table-data"><div class="icon-delete clickable vdirsyncerui-add-delete" data-id="' + VdirSyncerUIConfig.id + '"></div></td></tr>'
-        );
+    const fingerprint = (VdirSyncerUIConfig.fingerprint === null ? '' : VdirSyncerUIConfig.fingerprint);
+    const cell = (extra) => $('<td class="vdirsyncerui-add-configs-table-data">').addClass(extra || '');
+    const span = (text) => $('<span>').text(text);
 
-    handleVdirSyncerUIDelete();
+    const row = $('<tr>')
+        .append(cell().append($('<span class="icon-user" aria-hidden="true">')))
+        .append(cell().append(span(VdirSyncerUIConfig.id)))
+        .append(cell('vdsui--wrap').append(span(VdirSyncerUIConfig.storage)))
+        .append(cell().append(span(VdirSyncerUIConfig.collection)))
+        .append(cell().append(span(VdirSyncerUIConfig.username)))
+        .append(cell('vdsui--wrap vdsui--mono').append(span(fingerprint)))
+        .append(cell().append(
+            $('<button type="button" class="vdsui--icon-button icon-delete vdirsyncerui-add-delete">')
+                .attr('data-id', VdirSyncerUIConfig.id)
+                .attr('aria-label', t('vdirsyncerui', 'Delete resource {id}', {id: VdirSyncerUIConfig.id}))
+        ));
+
+    $("#vdirsyncerui-add-configs-table tbody").append(row);
 }
 
 /**
- *
  * @param {object} vdirSyncerUIConfig
  */
 function addPairOption(vdirSyncerUIConfig) {
-    const url = new URL(vdirSyncerUIConfig.storage);
-    console.log(vdirSyncerUIConfig.collection);
+    const text = '(' + vdirSyncerUIConfig.id + ') ' + vdsuiHostOf(vdirSyncerUIConfig.storage) + ' [' + vdirSyncerUIConfig.collection + ']';
 
-    $('#vdirsyncerui-pair-config-id')
+    $('#vdirsyncerui-pair-config-id, #vdirsyncerui-pair-reference-config-id')
         .append($('<option>', {
             value: vdirSyncerUIConfig.id,
-            text: '(' + vdirSyncerUIConfig.id + ') ' + url.host + ' [' + vdirSyncerUIConfig.collection + ']'
-        }));
-    $('#vdirsyncerui-pair-reference-config-id')
-        .append($('<option>', {
-            value: vdirSyncerUIConfig.id,
-            text: '(' + vdirSyncerUIConfig.id + ') ' + url.host + ' [' + vdirSyncerUIConfig.collection + ']'
+            text: text
         }));
 }
 
 function removePairOption(vdirSyncerUI) {
-    $("#vdirsyncerui-pair-config-id option[value='" + vdirSyncerUI.id + "']").each(function () {
-        $(this).remove();
-    });
+    $("#vdirsyncerui-pair-config-id option, #vdirsyncerui-pair-reference-config-id option")
+        .filter(function () {
+            return String($(this).val()) === String(vdirSyncerUI.id);
+        })
+        .remove();
 
-    $("#vdirsyncerui-pair-reference-config-id option[value='" + vdirSyncerUI.id + "']").each(function () {
-        $(this).remove();
-    });
-
-    $(".actions__item").each(
+    $("#vdirsyncerui-pair-actions .actions__item").each(
         (i, v) => {
-
             const element = $(v);
             if (
                 parseInt(element.data("config-id")) === parseInt(vdirSyncerUI.id)
@@ -376,25 +323,29 @@ function removePairOption(vdirSyncerUI) {
             }
         }
     );
-
 }
 
 /**
- *
  * @param {object} pair
  */
 function addPair(pair) {
-    const pairs = $("#vdirsyncerui-pair-pairs").data('pairs');
+    const pairs = $("#vdirsyncerui-pair-pairs").data('pairs') || {};
     const configId = parseInt(pair.configId);
-    const configName = pairs[configId];
-
     const referenceId = parseInt(pair.reference_config_id);
-    const referenceName = pairs[referenceId];
+    const description = (id) => $('<span class="actions__item__description">')
+        .text((pairs[id] || '') + ' (' + id + ')');
 
-    $("#vdirsyncerui-pair-actions")
-        .append(
-            '<div class="actions__item colored more" data-config-id="' + configId + '" data-reference-id="' + referenceId + '"><div class="actions__item__description">' + configName + ' (' + configId + ')</div><div class="vdirsyncerui-divider"></div><div class="actions__item__description">' + referenceName + ' (' + referenceId + ')</div><div class="actions__item__description"><div class="icon-delete clickable vdirsyncerui-pair-remove-pair" data-id="' + pair.id + '"></div></div></div>'
-        )
-    ;
-    handleVdirSyncerUIPairRemove();
+    const item = $('<li class="actions__item colored more">')
+        .attr('data-config-id', configId)
+        .attr('data-reference-id', referenceId)
+        .append(description(configId))
+        .append($('<span class="vdirsyncerui-divider" aria-hidden="true">'))
+        .append(description(referenceId))
+        .append($('<span class="actions__item__description">').append(
+            $('<button type="button" class="vdsui--icon-button icon-delete vdirsyncerui-pair-remove-pair">')
+                .attr('data-id', pair.id)
+                .attr('aria-label', t('vdirsyncerui', 'Delete pair {a} and {b}', {a: configId, b: referenceId}))
+        ));
+
+    $("#vdirsyncerui-pair-actions").append(item);
 }

@@ -98,7 +98,8 @@ class VdirSyncerUIController extends Controller {
             $this->logger->warning('invalid storage ' . $vdirsyncerUIStorage);
             return new JSONResponse(
                 [
-                    'message' => 'Invalid storage'
+                    'message' => 'Invalid storage',
+                    'code'    => 'invalid_storage'
                 ],
                 Http::STATUS_BAD_REQUEST
             );
@@ -109,14 +110,18 @@ class VdirSyncerUIController extends Controller {
             || false !== strpbrk($vdirsyncerUIStorage, "\"\\ \t")
         ) {
             $this->logger->warning('invalid storage characters');
-            return new JSONResponse(['message' => 'Invalid storage'], Http::STATUS_BAD_REQUEST);
+            return new JSONResponse(
+                ['message' => 'Invalid storage', 'code' => 'invalid_storage'],
+                Http::STATUS_BAD_REQUEST
+            );
         }
 
         if (false === $this->syncerService->isValidCollection($vdirsyncerUICollection)) {
             $this->logger->warning('invalid collection name submitted');
             return new JSONResponse(
                 [
-                    'message' => 'Invalid collection name'
+                    'message' => 'Invalid collection name',
+                    'code'    => 'invalid_collection'
                 ],
                 Http::STATUS_BAD_REQUEST
             );
@@ -127,7 +132,10 @@ class VdirSyncerUIController extends Controller {
             || false === $this->syncerService->isValidConfigValue($vdirsyncerUIPassword)
         ) {
             $this->logger->warning('invalid username or password characters');
-            return new JSONResponse(['message' => 'Invalid username or password'], Http::STATUS_BAD_REQUEST);
+            return new JSONResponse(
+                ['message' => 'Invalid username or password', 'code' => 'invalid_credentials'],
+                Http::STATUS_BAD_REQUEST
+            );
         }
 
         if (
@@ -135,7 +143,10 @@ class VdirSyncerUIController extends Controller {
             && false === $this->syncerService->isValidFingerprint(trim($vdirsyncerUIFingerprint))
         ) {
             $this->logger->warning('invalid fingerprint');
-            return new JSONResponse(['message' => 'Invalid fingerprint'], Http::STATUS_BAD_REQUEST);
+            return new JSONResponse(
+                ['message' => 'Invalid fingerprint', 'code' => 'invalid_fingerprint'],
+                Http::STATUS_BAD_REQUEST
+            );
         }
 
         if (true === $this->vdirsyncerUiConfigRepository->isDuplicatedForUser(
@@ -148,7 +159,8 @@ class VdirSyncerUIController extends Controller {
             $this->logger->warning('collection already exists');
             return new JSONResponse(
                 [
-                    'message' => 'collection already exists'
+                    'message' => 'collection already exists',
+                    'code'    => 'duplicate_collection'
                 ],
                 Http::STATUS_BAD_REQUEST
             );
@@ -208,7 +220,8 @@ class VdirSyncerUIController extends Controller {
             $this->logger->warning('resources already paired');
             return new JSONResponse(
                 [
-                    'message' => 'Resources already paired'
+                    'message' => 'Resources already paired',
+                    'code'    => 'already_paired'
                 ],
                 Http::STATUS_BAD_REQUEST
             );
@@ -236,7 +249,8 @@ class VdirSyncerUIController extends Controller {
 
         return new JSONResponse(
             [
-                'message' => 'Could not insert data'
+                'message' => 'Could not insert data',
+                'code'    => 'insert_failed'
             ],
             Http::STATUS_BAD_REQUEST
         );
@@ -261,7 +275,8 @@ class VdirSyncerUIController extends Controller {
             $this->logger->error($exception->getMessage() . ' ' . $exception->getTraceAsString());
             return new JSONResponse(
                 [
-                    'message' => 'No Data found'
+                    'message' => 'No Data found',
+                    'code'    => 'not_found'
                 ],
                 Http::STATUS_BAD_REQUEST
             );
@@ -308,7 +323,8 @@ class VdirSyncerUIController extends Controller {
             $this->logger->error($exception->getMessage() . ' ' . $exception->getTraceAsString());
             return new JSONResponse(
                 [
-                    'message' => 'No Data found'
+                    'message' => 'No Data found',
+                    'code'    => 'not_found'
                 ],
                 Http::STATUS_BAD_REQUEST
             );

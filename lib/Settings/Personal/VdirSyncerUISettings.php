@@ -44,6 +44,7 @@ class VdirSyncerUISettings implements ISettings {
 
         Util::addScript(IApplication::APP_ID, 'helper');
         Util::addScript(IApplication::APP_ID, 'vdirsyncerui');
+        Util::addScript(IApplication::APP_ID, 'accessibility');
         Util::addStyle(IApplication::APP_ID, 'vdirsyncerui');
     }
 

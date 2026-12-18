@@ -36,7 +36,7 @@
 .vdirsyncerui-add-hint, .vdirsyncerui-pair-hint {
     margin-top: -12px;
     margin-bottom: 12px;
-    opacity: .7;
+    color: var(--color-text-maxcontrast);
 }
 
 #workflowengine {
@@ -49,10 +49,14 @@
     max-width: 1200px;
 }
 
-.fingerprint {
-    max-width: 50px;
-    text-overflow: ellipsis !important;
-    overflow: hidden !important;
+.vdsui--wrap {
+    max-width: 16rem;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.vdsui--mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .actions__item {
@@ -97,9 +101,6 @@
     background-color: var(--color-background-dark);
 }
 
-.clickable {
-    cursor: pointer;
-}
 
 #vdirsyncerui-add-configs-table {
     width: 100%;
@@ -107,7 +108,8 @@
 }
 
 .vdirsyncerui-add-configs-table-header {
-    opacity: 0.5;
+    color: var(--color-text-maxcontrast);
+    text-align: start;
     padding: 10px 0;
 }
 
@@ -142,9 +144,169 @@
 }
 
 .vdsui--link, .vdsui--link:visited {
-    color: #0066a1;
+    color: var(--color-primary-element, #00629e);
+    text-decoration: underline;
 }
 
 .vdsui--link:hover {
-    color: #98BFD8;
+    color: var(--color-primary-element-hover, #00496f);
+}
+
+
+/* ---- Accessibility ---- */
+
+#vdirsyncerui-app a:focus-visible,
+#vdirsyncerui-app button:focus-visible,
+#vdirsyncerui-app input:focus-visible,
+#vdirsyncerui-app select:focus-visible,
+#vdirsyncerui-app summary:focus-visible,
+#vdirsyncerui-app [tabindex="-1"]:focus-visible,
+.vdsui--dialog button:focus-visible {
+    outline: 3px solid var(--color-main-text);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px var(--color-main-background);
+}
+
+#vdirsyncerui-app label {
+    display: block;
+    margin-top: 12px;
+    font-weight: bold;
+}
+
+#vdirsyncerui-app input[type='checkbox'] + label {
+    display: inline;
+    margin-top: 0;
+    font-weight: normal;
+}
+
+.vdsui--hint {
+    color: var(--color-text-maxcontrast);
+}
+
+.vdsui--icon-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background-color: transparent;
+    background-position: center;
+    background-repeat: no-repeat;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+.vdsui--icon-button:hover {
+    border-color: var(--color-border-dark);
+}
+
+ul.actions {
+    list-style: none;
+    padding: 0;
+}
+
+.vdsui--field-error {
+    color: var(--color-error-text, var(--color-error));
+    margin: 4px 0 0;
+}
+
+.vdsui--field-error:not([hidden])::before {
+    content: "\2715\00a0";
+}
+
+input[aria-invalid='true'], select[aria-invalid='true'] {
+    border: 2px solid var(--color-error);
+}
+
+.vdsui--feedback {
+    margin: 12px 0;
+    padding: 12px 16px;
+    border: 2px solid var(--color-border-dark);
+    border-inline-start-width: 6px;
+    border-radius: var(--border-radius-large);
+    background-color: var(--color-background-dark);
+    color: var(--color-main-text);
+    max-width: 60rem;
+}
+
+.vdsui--feedback[hidden] {
+    display: none;
+}
+
+.vdsui--feedback-success {
+    border-color: var(--color-success);
+}
+
+.vdsui--feedback-error {
+    border-color: var(--color-error);
+}
+
+.vdsui--feedback-title {
+    margin: 0 0 8px;
+}
+
+.vdsui--feedback-icon {
+    margin-inline-end: 6px;
+    font-weight: bold;
+}
+
+.vdsui--log {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin: 8px 0 0;
+}
+
+.vdsui--dialog {
+    max-width: 32rem;
+    border: 2px solid var(--color-border-dark);
+    border-radius: var(--border-radius-large);
+    background-color: var(--color-main-background);
+    color: var(--color-main-text);
+    padding: 20px;
+}
+
+.vdsui--dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.vdsui--dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.vdsui--dialog-actions button {
+    min-height: 44px;
+}
+
+/* Font size preference */
+#vdirsyncerui-app[data-vdsui-fontsize="115"] { font-size: 115%; }
+#vdirsyncerui-app[data-vdsui-fontsize="130"] { font-size: 130%; }
+
+/* Reduced motion: explicit preference, or system preference unless overridden */
+#vdirsyncerui-app[data-vdsui-motion="reduced"] *,
+#vdirsyncerui-app[data-vdsui-motion="reduced"] *::before,
+#vdirsyncerui-app[data-vdsui-motion="reduced"] *::after {
+    animation: none !important;
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #vdirsyncerui-app:not([data-vdsui-motion="full"]) *,
+    #vdirsyncerui-app:not([data-vdsui-motion="full"]) *::before,
+    #vdirsyncerui-app:not([data-vdsui-motion="full"]) *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* High contrast preference */
+#vdirsyncerui-app[data-vdsui-contrast="high"] {
+    --color-text-maxcontrast: var(--color-main-text);
+}
+
+#vdirsyncerui-app[data-vdsui-contrast="high"] input,
+#vdirsyncerui-app[data-vdsui-contrast="high"] select,
+#vdirsyncerui-app[data-vdsui-contrast="high"] .actions__item,
+#vdirsyncerui-app[data-vdsui-contrast="high"] .vdirsyncerui-add-configs-table-data {
+    border-color: var(--color-main-text);
 }
